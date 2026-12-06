@@ -96,8 +96,8 @@ export default async function FinancePage({
         d.toLocaleDateString("nl-BE", { day: "numeric", month: "short" });
     let periodRange = `sinds ${formatDay(period.start)}`;
     if (period.end) {
-        const lastDay = new Date(period.end);
-        lastDay.setDate(lastDay.getDate() - 1);
+        // Het einde is exclusief: de laatste dag is die van het moment ervoor.
+        const lastDay = new Date(period.end.getTime() - 1);
         periodRange = `${formatDay(period.start)} – ${formatDay(lastDay)}`;
     }
 
