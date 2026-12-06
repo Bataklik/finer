@@ -4,7 +4,14 @@ import LedgerInput from "@/components/LedgerInput";
 import AllocationBar from "@/components/AllocationBar";
 import TransactionList from "@/components/TransactionList";
 import { supabase } from "@/lib/supabase";
-import { periodForDate, periodFromKey, shiftPeriod } from "@/lib/period";
+import {
+    SALARY_MIN,
+    buildPeriods,
+    currentPeriodKey,
+    isValidKey,
+    periodFromKey,
+    shiftKey,
+} from "@/lib/period";
 import { Transaction } from "@/types";
 import FinerLogo from "@/components/finer-icon";
 export default async function FinancePage({
@@ -13,23 +20,37 @@ export default async function FinancePage({
     searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
     const { periode } = await searchParams;
-    const period = periodFromKey(
-        typeof periode === "string" ? periode : undefined,
+
+    // De loonstortingen bepalen waar elke periode begint.
+    const { data: salaries, error: salaryError } = await supabase
+        .from("Transaction")
+        .select("createdAt")
+        .eq("category", "INCOME")
+        .gte("amount", SALARY_MIN);
+    const periods = buildPeriods(
+        (salaries || []).map((s) => new Date(s.createdAt)),
     );
-    const currentPeriod = periodForDate(new Date());
-    const previousPeriod = shiftPeriod(period, -1);
-    const nextPeriod = shiftPeriod(period, 1);
-    const isCurrent = period.key === currentPeriod.key;
-    const hasNext = nextPeriod.start <= currentPeriod.start;
+
+    const currentKey = currentPeriodKey(new Date(), periods);
+    const key =
+        typeof periode === "string" && isValidKey(periode) ? periode : currentKey;
+    const period = periodFromKey(key, periods);
+    const previousKey = shiftKey(period.key, -1);
+    const nextKey = shiftKey(period.key, 1);
+    const isCurrent = period.key === currentKey;
+    const hasNext = nextKey <= currentKey;
 
     // Haal enkel de transacties van deze loonperiode op uit Supabase via HTTPS (poort 443)
-    const { data, error } = await supabase
+    let query = supabase
         .from("Transaction")
         .select("*")
-        .gte("createdAt", period.start.toISOString())
-        .lt("createdAt", period.end.toISOString())
-        .order("createdAt", { ascending: false });
+        .gte("createdAt", period.start.toISOString());
+    if (period.end) query = query.lt("createdAt", period.end.toISOString());
+    const { data, error: transactionError } = await query.order("createdAt", {
+        ascending: false,
+    });
 
+    const error = salaryError ?? transactionError;
     if (error) {
         console.error("Fout bij ophalen transacties:", error);
     }
@@ -62,19 +83,23 @@ export default async function FinancePage({
 
     const remaining: number = income - (spentNeeds + spentWants + saved);
 
-    // Dynamische periodeweergave, bv. "OKTOBER 2026" en "29 okt – 28 nov"
-    const periodLabel: string = period.start
+    // Dynamische periodeweergave, bv. "DECEMBER 2026" en "sinds 27 nov"
+    const [labelYear, labelMonth] = period.key.split("-").map(Number);
+    const periodLabel: string = new Date(labelYear, labelMonth - 1, 1)
         .toLocaleDateString("nl-BE", {
             month: "long",
             year: "numeric",
         })
         .toUpperCase();
 
-    const lastDay = new Date(period.end);
-    lastDay.setDate(lastDay.getDate() - 1);
     const formatDay = (d: Date) =>
         d.toLocaleDateString("nl-BE", { day: "numeric", month: "short" });
-    const periodRange = `${formatDay(period.start)} – ${formatDay(lastDay)}`;
+    let periodRange = `sinds ${formatDay(period.start)}`;
+    if (period.end) {
+        const lastDay = new Date(period.end);
+        lastDay.setDate(lastDay.getDate() - 1);
+        periodRange = `${formatDay(period.start)} – ${formatDay(lastDay)}`;
+    }
 
     return (
         <main className="max-w-2xl mx-auto px-4 py-8 sm:py-16 space-y-10">
@@ -97,7 +122,7 @@ export default async function FinancePage({
                 <div>
                     <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-zinc-500">
                         <Link
-                            href={`/?periode=${previousPeriod.key}`}
+                            href={`/?periode=${previousKey}`}
                             className="hover:text-zinc-200 transition-colors"
                             aria-label="Vorige periode"
                         >
@@ -106,7 +131,7 @@ export default async function FinancePage({
                         <span>{periodLabel}</span>
                         {hasNext ? (
                             <Link
-                                href={`/?periode=${nextPeriod.key}`}
+                                href={`/?periode=${nextKey}`}
                                 className="hover:text-zinc-200 transition-colors"
                                 aria-label="Volgende periode"
                             >
