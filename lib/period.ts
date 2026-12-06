@@ -1,6 +1,6 @@
-// Een periode begint op de dag dat het loon gestort wordt en loopt tot de dag
-// vóór het volgende loon. Het loon van eind november is het budget voor
-// december, dus de periode heet naar de maand ná de stortingsdag.
+// Een periode begint op het moment dat het loon gestort wordt en loopt tot
+// het volgende loon, zodat het loon altijd de eerste transactie is. Het loon
+// van eind november is het budget voor december, dus de periode heet naar de maand ná de stortingsdag.
 
 // Een INCOME-transactie vanaf dit bedrag geldt als loon.
 export const SALARY_MIN = 1000;
@@ -33,14 +33,9 @@ const keyForStart = (start: Date): string =>
         ? monthKey(start.getFullYear(), start.getMonth() + 1)
         : monthKey(start.getFullYear(), start.getMonth());
 
-const startOfDay = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
 // Bouwt de periodes uit de stortingsdagen van het loon.
 export function buildPeriods(salaryDates: Date[]): Period[] {
-    const starts = salaryDates
-        .map(startOfDay)
-        .sort((a, b) => a.getTime() - b.getTime());
+    const starts = [...salaryDates].sort((a, b) => a.getTime() - b.getTime());
 
     const periods: Period[] = [];
     for (const start of starts) {
@@ -56,9 +51,11 @@ export function buildPeriods(salaryDates: Date[]): Period[] {
 function fallbackPeriod(key: string, periods: Period[]): Period {
     const [year, month] = parseKey(key)!;
     const start = new Date(year, month - 1, FALLBACK_PAYDAY);
+    // Sluit aan op het eerste loon erna, ook als dat later op de dag valt.
     let end = new Date(year, month, FALLBACK_PAYDAY);
     const later = periods.find((p) => p.start > start);
-    if (later && later.start < end) end = later.start;
+    if (later && later.start < new Date(year, month, FALLBACK_PAYDAY + 1))
+        end = later.start;
     return { key, start, end };
 }
 
