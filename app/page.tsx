@@ -3,7 +3,8 @@ import Link from "next/link";
 import LedgerInput from "@/components/LedgerInput";
 import AllocationBar from "@/components/AllocationBar";
 import TransactionList from "@/components/TransactionList";
-import { supabase } from "@/lib/supabase";
+import { requireUser } from "@/lib/supabase";
+import { logout } from "@/app/login/actions";
 import {
     SALARY_MIN,
     buildPeriods,
@@ -19,6 +20,7 @@ export default async function FinancePage({
 }: {
     searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+    const supabase = await requireUser();
     const { periode } = await searchParams;
 
     // De loonstortingen bepalen waar elke periode begint.
@@ -224,6 +226,15 @@ export default async function FinancePage({
                 </h2>
                 <TransactionList initialTransactions={transactions} />
             </section>
+
+            <form action={logout} className="text-right">
+                <button
+                    type="submit"
+                    className="text-xs font-mono text-zinc-500 hover:text-zinc-200 underline underline-offset-2 transition-colors"
+                >
+                    Uitloggen
+                </button>
+            </form>
         </main>
     );
 }
