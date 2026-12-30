@@ -1,10 +1,11 @@
 "use server";
 
-import { supabase } from "@/lib/supabase";
+import { requireUser } from "@/lib/supabase";
 import { TransactionCategory } from "@/types";
 import { revalidatePath } from "next/cache";
 
 export async function addTransaction(formData: FormData) {
+    const supabase = await requireUser();
     const amount = parseFloat(formData.get("amount") as string);
     const description = formData.get("description") as string;
     const category = formData.get("category") as TransactionCategory;
@@ -24,6 +25,7 @@ export async function addTransaction(formData: FormData) {
 }
 
 export async function deleteTransaction(id: string) {
+    const supabase = await requireUser();
     const { error } = await supabase.from("Transaction").delete().eq("id", id);
 
     if (error) {
